@@ -1,0 +1,89 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { analyze } from '../src/findings.mjs';
+import { repair } from '../src/repair.mjs';
+import { SAMPLE } from '../src/sample.mjs';
+import { escapeHtml } from '../src/text.mjs';
+
+test('repairs the one unambiguous label association in the sample', () => {
+  const result = repair(SAMPLE);
+  assert.equal(result.ok, true);
+  assert.equal(result.applied, 1);
+  assert.equal(result.changes.length, 1);
+  assert.equal(result.changes[0].kind, 'associate-label');
+  assert.match(result.source, /<label for="email">Email address<\/label>/);
+  assert.equal(result.source.match(/for="email"/g).length, 1);
+});
+
+test('after the repair the email control has a real name and one finding fewer', () => {
+  const before = analyze(SAMPLE);
+  const repaired = repair(SAMPLE);
+  const after = analyze(repaired.source);
+  assert.equal(after.findings.length, before.findings.length - 1);
+  const email = after.controls.find((control) => control.node.attrs.id === 'email');
+  assert.equal(email.name, 'Email address');
+  assert.match(email.announcement, /^Email address, edit, required\./);
+});
+
+test('repair preserves unrelated bytes and does not apply risky fixes', () => {
+  const result = repair(SAMPLE);
+  assert.ok(result.source.includes('<h1>Book a service appointment</h1>'));
+  assert.ok(result.source.includes('placeholder="Anything we should know?"'));
+  assert.ok(result.source.includes('id="consent-error"'));
+  assert.ok(result.source.includes('<button>Request appointment</button>'));
+  const after = analyze(result.source);
+  assert.ok(after.findings.some((finding) => finding.code === 'placeholder-only'));
+  assert.ok(after.findings.some((finding) => finding.code === 'duplicate-id'));
+});
+
+test('repair is idempotent', () => {
+  const once = repair(SAMPLE);
+  const twice = repair(once.source);
+  assert.equal(twice.applied, 0);
+  assert.equal(twice.source, once.source);
+});
+
+test('a control without an id gets a generated, unique id', () => {
+  const source = '<label>Email</label><input type="email" name="email">';
+  const result = repair(source);
+  assert.equal(result.ok, true);
+  assert.equal(result.applied, 1);
+  assert.match(result.source, /<label for="announce-field-1">Email<\/label>/);
+  assert.match(result.source, /id="announce-field-1"/);
+  const after = analyze(result.source);
+  assert.equal(after.controls[0].name, 'Email');
+});
+
+test('an unassociated label after a control is not auto-connected', () => {
+  const source = '<input type="text" name="q"><label>Query</label>';
+  const result = repair(source);
+  assert.equal(result.ok, true);
+  assert.equal(result.applied, 0);
+  assert.equal(result.source, source);
+});
+
+test('a bare control with no visible label is not given invented text', () => {
+  const result = repair('<input type="text" name="q">');
+  assert.equal(result.ok, true);
+  assert.equal(result.applied, 0);
+  assert.equal(result.source, '<input type="text" name="q">');
+});
+
+test('repair refuses input over the cap and leaves it untouched', () => {
+  const source = 'a'.repeat(200 * 1024 + 1);
+  const result = repair(source);
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'too-large');
+  assert.equal(result.source, source);
+});
+
+test('source escaping neutralizes markup and attribute payloads', () => {
+  assert.equal(
+    escapeHtml('<img src=x onerror="alert(1)">'),
+    '&lt;img src=x onerror=&quot;alert(1)&quot;&gt;',
+  );
+  const analysis = analyze('<script>alert(1)</script><label for="a">Name</label><input id="a">');
+  assert.equal(analysis.ok, true);
+  assert.ok(analysis.notes.some((note) => note.code === 'stripped'));
+});

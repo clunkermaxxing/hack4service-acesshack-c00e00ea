@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Announce — a form fragment repair bench</title>
+  <meta name="description" content="Estimate what a screen reader announces for a form fragment, see deterministic findings, and apply only safe, reversible label repairs. Works offline.">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to the workbench</a>
+
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <h1 class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12l5 5l9 -9"/>
+          </svg>
+        </span>
+        <span>Announce</span>
+      </h1>
+      <p class="status" id="service-status">
+        <span class="status-dot" aria-hidden="true"></span>
+        Live services: none. Everything runs in this tab.
+      </p>
+    </div>
+  </header>
+
+  <main id="main" class="wrap" tabindex="-1">
+    <section class="hero" id="home" aria-labelledby="hero-title">
+      <p class="eyebrow">Form fragment workbench</p>
+      <h2 id="hero-title" class="hero-title">Find what a screen reader might miss. Fix only what is safe.</h2>
+      <p class="lede">
+        Paste a form fragment or load the broken sample. Announce estimates the
+        accessible name and announcement for each control, lists the problems it
+        can prove from the markup, and applies only repairs it can justify.
+        It is not a compliance certificate, and it does not call a live service.
+      </p>
+
+      <div class="hero-actions">
+        <button class="button primary" id="load-sample" type="button">Try the broken sample</button>
+        <label class="button file-button">
+          Upload a fragment
+          <input id="file" type="file" accept=".html,.htm,.txt,text/html,text/plain">
+        </label>
+        <span class="hint">HTML up to 200 KB. Nothing is uploaded.</span>
+      </div>
+
+      <p class="callout" id="home-error" role="alert" hidden></p>
+
+      <form class="paste" id="paste-form">
+        <label for="fragment">Or paste a form fragment</label>
+        <textarea id="fragment" name="fragment" rows="7" spellcheck="false" autocapitalize="off" placeholder="<form>&#10;  <label>Email</label>&#10;  <input id=&quot;email&quot; type=&quot;email&quot;>&#10;</form>"></textarea>
+        <div class="paste-actions">
+          <button class="button" id="analyze" type="submit">Analyze fragment</button>
+          <span class="hint">Scripts, styles and templates are stripped before analysis.</span>
+        </div>
+      </form>
+
+      <section class="setup" aria-labelledby="setup-title">
+        <h2 id="setup-title" tabindex="-1">Offline setup and missing credentials</h2>
+        <p>
+          No credentials are configured, because this prototype needs none. If you
+          expected a weather or GitHub connection: neither adapter is provisioned
+          here, and neither is simulated. The workbench is fully useful without them.
+        </p>
+        <dl class="setup-list">
+          <div>
+            <dt>Run locally</dt>
+            <dd><code>PORT=4173 node server.mjs</code>, then open <code>http://localhost:4173</code>. Node 24 built-ins only; no install step.</dd>
+          </div>
+          <div>
+            <dt>Storage</dt>
+            <dd>None. The fragment stays in this tab. <code>DATA_DIR</code> is not used and nothing is written to the project tree.</dd>
+          </div>
+          <div>
+            <dt>Optional integrations</dt>
+            <dd>Intentionally disabled. There is no weather or GitHub request, no placeholder data, and no key to add. A future adapter must show its own real setup and an honest unavailable state.</dd>
+          </div>
+          <div>
+            <dt>What is checked</dt>
+            <dd>Labels and association, placeholder-only names, duplicate ids, radio and checkbox grouping, required state, ARIA references, orphan labels, and button type. JavaScript behavior, layout, contrast and full pages are out of scope.</dd>
+          </div>
+        </dl>
+      </section>
+
+      <noscript>
+        <p class="callout">This workbench needs JavaScript because the analysis runs locally in your browser. There is no server-side fallback, and no data is sent anywhere.</p>
+      </noscript>
+    </section>
+
+    <section class="workbench" id="workbench" data-view="source" aria-labelledby="workbench-title" hidden>
+      <div class="workbench-head">
+        <div>
+          <p class="eyebrow">Workbench</p>
+          <h2 id="workbench-title" tabindex="-1">Fragment review</h2>
+        </div>
+        <div class="workbench-actions">
+          <button class="button primary" id="apply" type="button" disabled>Apply safe fixes</button>
+          <button class="button" id="undo" type="button" disabled>Undo</button>
+          <button class="button" id="show-home" type="button">Setup &amp; scope</button>
+        </div>
+      </div>
+
+      <p class="summary" id="summary">No fragment loaded.</p>
+
+      <div class="tabs" role="group" aria-label="Choose a panel">
+        <button class="tab" id="tab-source" type="button" data-view="source" aria-pressed="true">Source</button>
+        <button class="tab" id="tab-issues" type="button" data-view="issues" aria-pressed="false">Issues</button>
+        <button class="tab" id="tab-preview" type="button" data-view="preview" aria-pressed="false">Announcement</button>
+      </div>
+
+      <div class="panes" id="panes">
+        <section class="pane" data-pane="source" aria-labelledby="source-title">
+          <div class="pane-head">
+            <h3 id="source-title">Source</h3>
+            <button class="button small" id="copy" type="button">Copy source</button>
+          </div>
+          <ol class="code" id="source-list" aria-label="Fragment source with line numbers"></ol>
+          <p class="notes" id="notes"></p>
+        </section>
+
+        <section class="pane" data-pane="issues" aria-labelledby="issues-title">
+          <div class="pane-head">
+            <h3 id="issues-title">Findings <span class="count" id="count"></span></h3>
+          </div>
+          <p class="pane-intro">Severity is a repair priority, not a compliance rating. Every item names what it checked and what it could not check.</p>
+          <div id="findings" class="findings"></div>
+        </section>
+
+        <section class="pane" data-pane="preview" aria-labelledby="preview-title">
+          <div class="pane-head">
+            <h3 id="preview-title">Estimated announcement</h3>
+          </div>
+          <p class="pane-intro">Generated from the markup. This is an estimate, not a test with NVDA, JAWS or VoiceOver.</p>
+          <ul class="announcements" id="announcements"></ul>
+
+          <section class="changelog" aria-labelledby="changelog-title">
+            <h3 id="changelog-title">Repair changelog</h3>
+            <div id="changes"><p class="muted">No repairs applied yet.</p></div>
+          </section>
+
+          <div class="download-actions">
+            <button class="button small" id="download-source" type="button">Download fragment</button>
+            <button class="button small" id="download-changelog" type="button">Download changelog</button>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer wrap">
+    <p>Announce is an original prototype. No analytics, no network calls, no accounts. Icon geometry follows the Tabler Icons 24×24 / 2px grid (MIT).</p>
+  </footer>
+
+  <p class="sr-only" id="live" role="status" aria-live="polite" aria-atomic="true"></p>
+
+  <script src="./boot.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

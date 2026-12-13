@@ -1,0 +1,14 @@
+{
+  "name": "announce",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A dependency-free workbench for estimating screen reader announcements and applying safe form label repairs.",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
