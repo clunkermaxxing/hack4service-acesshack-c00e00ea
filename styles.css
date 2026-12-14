@@ -407,6 +407,16 @@ code {
   font-size: 0.9rem;
 }
 
+/* User-supplied label text and attribute values can contain unbroken tokens.
+   Wrap them inside their panel instead of widening the page. */
+.summary,
+.notes,
+.announcement,
+.finding p,
+.changelog li {
+  overflow-wrap: anywhere;
+}
+
 .tabs {
   display: none;
 }
@@ -709,6 +719,7 @@ code {
 
   .tab {
     flex: 1;
+    min-width: 0;
     min-height: 2.75rem;
     padding: 0.4rem 0.6rem;
     border: 0;
@@ -773,6 +784,20 @@ code {
 
   .workbench-actions .button {
     flex: 1;
+  }
+}
+
+@media (max-width: 26rem) {
+  /* Three equal segments cannot hold the word "Announcement" at 320px without
+     forcing the page wider. Two rows keep every label intact and every target
+     at least 44px tall. */
+  .tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .tab[data-view="preview"] {
+    grid-column: 1 / -1;
   }
 }
 

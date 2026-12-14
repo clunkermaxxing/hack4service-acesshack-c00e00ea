@@ -1,7 +1,7 @@
 // Deterministic findings for a form fragment. No network, no model, no scores.
 // Severity is a repair priority, not a legal compliance rating.
 
-import { findAll, lineOf, parse, textContent, walk } from './parser.mjs';
+import { findAll, isHidden, lineOf, parse, textContent, walk } from './parser.mjs';
 import {
   accessibleName,
   controlRole,
@@ -27,6 +27,27 @@ function previousElementSibling(parent, node) {
     if (parent.children[i].type === 'element') return parent.children[i];
   }
   return null;
+}
+
+const LABELABLE_TAGS = ['input', 'select', 'textarea', 'button'];
+
+function isLabelable(node) {
+  if (!node || node.type !== 'element' || !LABELABLE_TAGS.includes(node.tag)) return false;
+  if (node.tag !== 'input') return true;
+  return (node.attrs.type || 'text').toLowerCase() !== 'hidden';
+}
+
+// A label is only a safe automatic repair when it is visible, has no for
+// attribute yet, is not already naming another control, and the control's id
+// (if any) resolves back to that same control. Anything else is a human call.
+function safeLabelCandidate(label, control, context) {
+  if (!label || label.type !== 'element' || label.tag !== 'label') return false;
+  if (label.attrs.for) return false;
+  if (isHidden(label)) return false;
+  if (findAll(label, LABELABLE_TAGS).some(isLabelable)) return false;
+  const id = control.attrs.id;
+  if (id && context.ids.get(id) !== control) return false;
+  return true;
 }
 
 function snippet(source, node) {
@@ -110,10 +131,7 @@ export function analyze(source) {
         ? normalizeSpace(textContent(previous))
         : '';
       const canAssociate = Boolean(
-        previous
-        && previous.tag === 'label'
-        && !previous.attrs.for
-        && labelText,
+        labelText && safeLabelCandidate(previous, node, context),
       );
       findings.push(makeFinding(source, {
         code: 'missing-name',

@@ -87,3 +87,37 @@ test('source escaping neutralizes markup and attribute payloads', () => {
   assert.equal(analysis.ok, true);
   assert.ok(analysis.notes.some((note) => note.code === 'stripped'));
 });
+
+test('a hidden label is never used as an automatic repair', () => {
+  const source = '<label hidden>Email</label><input type="email" name="email">';
+  const analysis = analyze(source);
+  assert.equal(analysis.findings.length, 1);
+  assert.equal(analysis.findings[0].code, 'missing-name');
+  assert.equal(analysis.findings[0].fix, null);
+  const result = repair(source);
+  assert.equal(result.applied, 0);
+  assert.equal(result.source, source);
+});
+
+test('a label that already wraps another control is not re-associated', () => {
+  const source = '<label>Email <input id="wrapped" type="email"></label><input id="other" type="email">';
+  const analysis = analyze(source);
+  const missing = analysis.findings.filter((finding) => finding.code === 'missing-name');
+  assert.equal(missing.length, 1);
+  assert.equal(missing[0].fix, null);
+  const result = repair(source);
+  assert.equal(result.applied, 0);
+  assert.equal(result.source, source);
+});
+
+test('an id that resolves to a different element blocks the repair', () => {
+  const source = '<span id="dup">Token</span><label>Email</label><input id="dup" type="email">';
+  const analysis = analyze(source);
+  const missing = analysis.findings.find((finding) => finding.code === 'missing-name');
+  assert.ok(missing);
+  assert.equal(missing.fix, null);
+  assert.ok(analysis.findings.some((finding) => finding.code === 'duplicate-id'));
+  const result = repair(source);
+  assert.equal(result.applied, 0);
+  assert.equal(result.source, source);
+});

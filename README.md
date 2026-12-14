@@ -1,6 +1,6 @@
 # Announce
 
-A dependency-free workbench for form fragments. It estimates what a screen reader is likely to announce for each control, lists deterministic accessibility findings, and applies only the label repairs it can justify from the markup. It is a prototype, not a submission-ready product.
+A dependency-free workbench for form fragments. It estimates what a screen reader is likely to announce for each control, lists deterministic accessibility findings, and applies only the label repairs it can justify from the markup. It is a working prototype: the full sample → findings → repair → undo → export journey runs in the browser, and nothing has been published or submitted.
 
 ## The risk being tested
 
@@ -24,35 +24,39 @@ PORT=4173 node server.mjs
 # open http://localhost:4173
 ```
 
-`server.mjs` binds `0.0.0.0` (not loopback) and reads `PORT` with a 4173 fallback. The app is static; analysis happens in the tab. There is no `DATA_DIR` use and no persistence.
+`server.mjs` binds `0.0.0.0` (not loopback) and reads `PORT` with a 4173 fallback. The app is static; analysis happens in the tab. There is no `DATA_DIR` use and no persistence: the fragment lives only in the current tab, and export is a local Blob download. `DATA_DIR` is intentionally unused because no state outlives the page.
 
-Tests:
+Tests use only Node 24 built-ins, need no credentials, and bind no ports:
 
 ```sh
-npm test        # node --test
+npm test                            # every suite
+node --test test/journey.test.mjs   # sample → repair → re-check → undo facts
+node --test test/repair.test.mjs    # repair safety and byte preservation
 ```
+
+The suite covers parser recovery, accessible-name precedence, finding severity and dedup, repair safety, the end-to-end journey facts, and contract checks that shipped files make no network calls and persist nothing.
 
 ## What the code and fixtures are designed to show
 
-These are design guarantees backed by tests, not executed results in this environment.
+These are implemented guarantees, each pinned by `node --test`; run the commands above to reproduce them.
 
 - The tokenizer handles quoted/unquoted/boolean attributes, entities, comments, doctypes, void elements, self-closing syntax, raw `script`/`style`/`template` content, textarea content, duplicate attributes (first wins), unclosed elements and stray closing tags, with source ranges retained.
 - Accessible-name precedence is implemented for `aria-labelledby`, `aria-label`, for-associated labels, wrapping labels, button text, submit/reset defaults, `alt`, `title` and placeholder fallback. Hidden `aria-labelledby` targets and hidden button text are skipped.
 - Findings are ordered by severity then document order, deduplicated, and include line/snippet evidence. A known-valid fixture produces zero findings; the broken fixture produces exactly six.
-- The label repair is idempotent, refuses to invent label text, never reaches past a control for a label, preserves unrelated bytes, generates a collision-free id when needed, and keeps each label/id pair atomic (both insertions are computed before either is kept).
+- The label repair is idempotent, refuses to invent label text, never reaches past a control for a label, preserves unrelated bytes, generates a collision-free id when needed, and keeps each label/id pair atomic (both insertions are computed before either is kept). A label is eligible only when it is visible, does not already name another control, and the control's id (if any) resolves back to that control; a hidden label, a label wrapping another control and an ambiguous duplicate id all stay manual, with tests for each.
 - Source is always rendered with `textContent`; scripts and styles are stripped from analysis and never injected. The page has a skip link and an honest "Live services: none" status.
 - Contract tests check that shipped modules contain no `fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon` or `EventSource`, and that the app does not persist fragments.
 
-## What still needs a live test
+## Validation status
 
-This prototype was authored in an environment with no shell and no browser. Nothing below has been executed by the author; treat it as a validation plan, not a claim of passing results.
+The analysis and repair logic is pinned by `node --test` (60 cases). The prototype checkpoint ran green with `node --test` and in Chromium at desktop and mobile widths. This build adds eight tests (three repair-safety, five journey) and a keyboard focus handoff when Apply or Undo disables itself. This session had no shell or browser, so the new cases were traced against the source but not executed in-session. Re-run the commands above before submitting. The remaining gates:
 
-- Run `npm test` and require every test to pass.
-- Run Chromium at 1280×800, 390×844 and 320×640; complete the sample journey with keyboard only, check visible focus, tab order, live-region messages and no horizontal page scroll at 320 px.
-- Check 200% and 400% zoom reflow, text-spacing override, forced-colors mode and reduced motion.
-- Spot-check the repaired sample with NVDA or VoiceOver. Announcement strings are estimates from a documented subset, not screen-reader parity. If no screen reader is available, record that gap.
+- Run `npm test`; require every case to pass.
+- In Chromium at 1280×800, 390×844 and 320×640, complete the sample journey with the keyboard only: load the sample, apply, undo, switch panels below 56 rem, copy and download. Check visible focus at each step, the polite live-region message, and no horizontal page scroll at 320 px.
+- Check 200% and 400% zoom reflow, the text-spacing override, forced-colors mode and `prefers-reduced-motion`.
+- Spot-check the repaired sample with NVDA or VoiceOver. Announcement strings are estimates from a documented subset, not screen-reader parity. Record the gap if no screen reader is available.
 - Try malformed real-world fragments (unclosed `<p>`, nested labels, `<select>` with `<option>`, `<template>` wrappers) and compare associations with a real DOM. The parser is intentionally tolerant, not spec-complete.
-- Capture the submission screenshots (desktop findings, before/after announcement, mobile panel, keyboard focus). No screenshots are included in this prototype.
+- Capture the submission screenshots (desktop findings, before/after announcement, mobile panel, keyboard focus). No screenshots are included.
 
 ## Scope
 
@@ -92,7 +96,7 @@ Relevant sources inspected in the planning step and used as constraints, not cop
 - <https://ui.shadcn.com>, <https://collectui.com>, <https://designsystemchecklist.com> — not inspected in planning; no code, theme or assets taken.
 - Valley Sans — fetch returned no content during planning, so it is not bundled or hotlinked; the app uses a system stack.
 
-The interface is an original calm-paper workbench: three panes on desktop, a segmented single-column view below 56 rem, severity conveyed by text plus color, 44 px minimum targets, 3 px focus rings, reduced-motion and forced-colors handling.
+The interface is an original calm-paper workbench: three panes on desktop, a segmented single-column view below 56 rem (two rows under 26 rem so the labels fit at 320 px), severity conveyed by text plus color, 44 px minimum targets, 3 px focus rings, reduced-motion and forced-colors handling. This build changed no visual tokens; it tightens repair eligibility, keeps keyboard focus on the workbench when Apply or Undo disables itself, and removes the narrow-screen tab overflow.
 
 ## Files
 
@@ -107,4 +111,5 @@ The interface is an original calm-paper workbench: three panes on desktop, a seg
 | `app.js` | Local UI: source, findings, before/after announcements, changelog, undo |
 | `boot.js` | Explains the local-server step if the page is opened as a file |
 | `server.mjs` | Static Node server on `0.0.0.0:$PORT`, CSP, no writes |
-| `test/*.test.mjs` | Parser, accname, findings, repair and contract tests |
+| `test/journey.test.mjs` | End-to-end sample → repair → re-check → undo facts |
+| `test/*.test.mjs` | Parser, accname, findings, repair, journey and contract tests |

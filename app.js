@@ -102,9 +102,10 @@ function setSource(text, name) {
 }
 
 function showHomeError(message) {
+  // #home-error is role="alert", so setting its text is the announcement.
+  // Also pushing the same string into the polite live region would read twice.
   elements.homeError.textContent = message;
   elements.homeError.hidden = false;
-  announce(message);
 }
 
 function sourceLines() {
@@ -294,6 +295,15 @@ function render() {
   renderChanges();
 }
 
+// Apply and Undo disable themselves once there is nothing left to do. Browsers
+// can drop focus to the document body when that happens, so move it explicitly
+// to the workbench heading after the render that disabled the trigger.
+function moveFocusAfterDisable(trigger) {
+  if (trigger && trigger.disabled === true) {
+    elements.workbenchTitle.focus({ preventScroll: true });
+  }
+}
+
 function download(name, text, type) {
   try {
     const blob = new Blob([text], { type });
@@ -303,8 +313,10 @@ function download(name, text, type) {
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return true;
   } catch {
     announce('Download failed in this browser. Use Copy source instead.');
+    return false;
   }
 }
 
@@ -344,6 +356,7 @@ function applyFixes() {
   state.current = result.source;
   state.changes.push(...result.changes);
   render();
+  moveFocusAfterDisable(elements.apply);
   announce(`${result.applied} safe ${result.applied === 1 ? 'repair' : 'repairs'} applied. Undo is available.`);
 }
 
@@ -352,6 +365,7 @@ function undo() {
   state.current = state.original;
   state.changes = [];
   render();
+  moveFocusAfterDisable(elements.undo);
   announce('All repairs undone. The original fragment is restored.');
 }
 
@@ -424,13 +438,15 @@ elements.copy.addEventListener('click', async () => {
 });
 
 elements.downloadSource.addEventListener('click', () => {
-  download('announce-fragment.html', state.current, 'text/html;charset=utf-8');
-  announce('Fragment download started.');
+  if (download('announce-fragment.html', state.current, 'text/html;charset=utf-8')) {
+    announce('Fragment download started.');
+  }
 });
 
 elements.downloadChangelog.addEventListener('click', () => {
-  download('announce-changelog.txt', changelogText(), 'text/plain;charset=utf-8');
-  announce('Changelog download started.');
+  if (download('announce-changelog.txt', changelogText(), 'text/plain;charset=utf-8')) {
+    announce('Changelog download started.');
+  }
 });
 
 for (const tab of elements.tabs) {
