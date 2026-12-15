@@ -23,7 +23,7 @@
       </h1>
       <p class="status" id="service-status">
         <span class="status-dot" aria-hidden="true"></span>
-        Live services: none. Everything runs in this tab.
+        <span><strong>Live services: none.</strong> Everything runs in this tab.</span>
       </p>
     </div>
   </header>
@@ -111,13 +111,13 @@
       <p class="summary" id="summary">No fragment loaded.</p>
 
       <div class="tabs" role="group" aria-label="Choose a panel">
-        <button class="tab" id="tab-source" type="button" data-view="source" aria-pressed="true">Source</button>
-        <button class="tab" id="tab-issues" type="button" data-view="issues" aria-pressed="false">Issues</button>
-        <button class="tab" id="tab-preview" type="button" data-view="preview" aria-pressed="false">Announcement</button>
+        <button class="tab" id="tab-source" type="button" data-view="source" aria-controls="pane-source" aria-pressed="true">Source</button>
+        <button class="tab" id="tab-issues" type="button" data-view="issues" aria-controls="pane-issues" aria-pressed="false">Issues</button>
+        <button class="tab" id="tab-preview" type="button" data-view="preview" aria-controls="pane-preview" aria-pressed="false">Announcement</button>
       </div>
 
       <div class="panes" id="panes">
-        <section class="pane" data-pane="source" aria-labelledby="source-title">
+        <section class="pane" id="pane-source" data-pane="source" aria-labelledby="source-title">
           <div class="pane-head">
             <h3 id="source-title">Source</h3>
             <button class="button small" id="copy" type="button">Copy source</button>
@@ -126,7 +126,7 @@
           <p class="notes" id="notes"></p>
         </section>
 
-        <section class="pane" data-pane="issues" aria-labelledby="issues-title">
+        <section class="pane" id="pane-issues" data-pane="issues" aria-labelledby="issues-title">
           <div class="pane-head">
             <h3 id="issues-title">Findings <span class="count" id="count"></span></h3>
           </div>
@@ -134,7 +134,7 @@
           <div id="findings" class="findings"></div>
         </section>
 
-        <section class="pane" data-pane="preview" aria-labelledby="preview-title">
+        <section class="pane" id="pane-preview" data-pane="preview" aria-labelledby="preview-title">
           <div class="pane-head">
             <h3 id="preview-title">Estimated announcement</h3>
           </div>

@@ -49,7 +49,7 @@ These are implemented guarantees, each pinned by `node --test`; run the commands
 
 ## Validation status
 
-The analysis and repair logic is pinned by `node --test` (60 cases). The prototype checkpoint ran green with `node --test` and in Chromium at desktop and mobile widths. This build adds eight tests (three repair-safety, five journey) and a keyboard focus handoff when Apply or Undo disables itself. This session had no shell or browser, so the new cases were traced against the source but not executed in-session. Re-run the commands above before submitting. The remaining gates:
+The analysis and repair logic is pinned by `node --test` (61 cases: 60 from the build checkpoint plus one pane-wiring contract check added in the polish pass). The prototype checkpoint ran green with `node --test` and in Chromium at desktop and mobile widths. That green run predates the build and polish edits, so it is history, not evidence for the current tree. This polish session had no shell or browser: the changes below were traced against the source but not executed. Re-run the commands above before submitting. The remaining gates:
 
 - Run `npm test`; require every case to pass.
 - In Chromium at 1280×800, 390×844 and 320×640, complete the sample journey with the keyboard only: load the sample, apply, undo, switch panels below 56 rem, copy and download. Check visible focus at each step, the polite live-region message, and no horizontal page scroll at 320 px.
@@ -96,7 +96,17 @@ Relevant sources inspected in the planning step and used as constraints, not cop
 - <https://ui.shadcn.com>, <https://collectui.com>, <https://designsystemchecklist.com> — not inspected in planning; no code, theme or assets taken.
 - Valley Sans — fetch returned no content during planning, so it is not bundled or hotlinked; the app uses a system stack.
 
-The interface is an original calm-paper workbench: three panes on desktop, a segmented single-column view below 56 rem (two rows under 26 rem so the labels fit at 320 px), severity conveyed by text plus color, 44 px minimum targets, 3 px focus rings, reduced-motion and forced-colors handling. This build changed no visual tokens; it tightens repair eligibility, keeps keyboard focus on the workbench when Apply or Undo disables itself, and removes the narrow-screen tab overflow.
+The interface is an original calm-paper workbench: three panes on desktop, a segmented single-column view below 56 rem, severity conveyed by text plus color, 44 px minimum targets, 3 px focus rings, reduced-motion and forced-colors handling.
+
+The polish pass made five evidence-led changes without touching the tokens or the analysis path:
+
+- **Hierarchy.** The honest status claim (`Live services: none.`) now carries ink weight while the rest of the line stays muted; the summary count uses tabular figures; the home error callout gets breathing room.
+- **Interaction states.** Hover rules are gated behind `(hover: hover)` and `:not(:disabled)`, so a tapped or disabled button does not keep a hover colour. Pressed buttons and tabs move 1 px for 120 ms; tabs also gained a hover state and `touch-action: manipulation`.
+- **Type.** Prose blocks use `text-wrap: pretty`; source and paste surfaces set `tab-size: 2`; the source pane contains overscroll.
+- **Keyboard.** The panel switcher gains Home/End in addition to the arrow keys, announces the newly shown panel, and every tab now carries `aria-controls` pointing at a real pane. Focused controls in the workbench keep a `scroll-margin-block-start` so the sticky switcher never covers them. "Setup & scope" now scrolls the setup section it focuses instead of the top of the hero.
+- **Narrow screens.** Tabs size to their labels and wrap instead of forcing a fixed two-row grid at 26 rem; the switcher is sticky below 56 rem; at 320 px the workbench puts the primary action on its own row and the two secondary buttons underneath.
+
+The interaction, keyboard and narrow-screen changes map to the planned focus-ring, touch-target and form-field checks at <https://ui-skills.com/playbook/show-visible-focus-rings>, <https://ui-skills.com/playbook/use-large-touch-targets> and <https://ui-skills.com/playbook/label-every-form-field> (index entries observed on the inspected playbook; the first two pages were not opened), plus the focus/keyboard portion of <https://ui-skills.com/skills/jakubkrehel/better-accessibility> and the honest-state pattern at <https://interfacelineage.com>. The `hover: hover`, `text-wrap: pretty`, `tab-size`, `overflow` and wrap-based switcher are implementation inferences, not claims about those pages. No reference assets were copied. No browser render was available this session, so none of these states is visually verified.
 
 ## Files
 

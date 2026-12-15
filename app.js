@@ -9,6 +9,7 @@ const $ = (selector) => document.querySelector(selector);
 
 const elements = {
   home: $('#home'),
+  setup: $('.setup'),
   workbench: $('#workbench'),
   workbenchTitle: $('#workbench-title'),
   setupTitle: $('#setup-title'),
@@ -377,6 +378,11 @@ function setView(view) {
   }
 }
 
+function activateTab(tab) {
+  setView(tab.dataset.view);
+  announce(`${tab.textContent.trim()} panel shown.`);
+}
+
 elements.loadSample.addEventListener('click', () => {
   if (setSource(SAMPLE, SAMPLE_NAME)) {
     announce(`Sample loaded. ${state.baseline.findings.length} findings.`);
@@ -421,7 +427,9 @@ elements.undo.addEventListener('click', undo);
 elements.showHome.addEventListener('click', () => {
   elements.home.hidden = false;
   elements.setupTitle.focus({ preventScroll: true });
-  elements.home.scrollIntoView({
+  // Scroll the setup section, not the top of the hero: the focused heading has
+  // to be in view, and it sits at the bottom of the home section.
+  elements.setup.scrollIntoView({
     behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
     block: 'start',
   });
@@ -451,17 +459,22 @@ elements.downloadChangelog.addEventListener('click', () => {
 
 for (const tab of elements.tabs) {
   tab.addEventListener('click', () => {
-    setView(tab.dataset.view);
-    announce(`${tab.textContent.trim()} panel shown.`);
+    activateTab(tab);
   });
   tab.addEventListener('keydown', (event) => {
-    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
     const index = elements.tabs.indexOf(tab);
-    const direction = event.key === 'ArrowRight' ? 1 : -1;
-    const next = elements.tabs[(index + direction + elements.tabs.length) % elements.tabs.length];
+    let nextIndex;
+    if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = elements.tabs.length - 1;
+    else {
+      const direction = event.key === 'ArrowRight' ? 1 : -1;
+      nextIndex = (index + direction + elements.tabs.length) % elements.tabs.length;
+    }
+    const next = elements.tabs[nextIndex];
     next.focus();
-    setView(next.dataset.view);
+    activateTab(next);
   });
 }
 

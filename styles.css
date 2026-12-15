@@ -141,6 +141,13 @@ body {
   font-size: 0.82rem;
 }
 
+/* The honesty claim is the one phrase in the status line that must win the
+   glance; the rest stays quiet supporting text. */
+.status strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+
 .status-dot {
   flex: none;
   width: 0.55rem;
@@ -187,6 +194,17 @@ h4 {
   font-size: clamp(1.05rem, 1.6vw, 1.22rem);
 }
 
+/* Avoid a single orphaned word at the end of these short prose blocks,
+   especially inside the narrow finding and announcement columns. */
+.lede,
+.setup > p,
+.pane-intro,
+.finding p,
+.announcement .after,
+.footer p {
+  text-wrap: pretty;
+}
+
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
@@ -213,16 +231,8 @@ h4 {
   text-align: center;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
-}
-
-.button:hover {
-  background: var(--paper-deep);
-  border-color: var(--ink);
-}
-
-.button:active {
-  transform: translateY(1px);
+  touch-action: manipulation;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease;
 }
 
 .button.primary {
@@ -231,16 +241,29 @@ h4 {
   color: var(--paper);
 }
 
-.button.primary:hover {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
 .button.small {
   min-height: 2.75rem;
   padding: 0.35rem 0.7rem;
   font-size: 0.82rem;
+}
+
+/* Hover styling is only useful on devices that can hover; on touch screens
+   it otherwise leaves a button stuck in its hover state after a tap. */
+@media (hover: hover) {
+  .button:not(:disabled):hover {
+    background: var(--paper-deep);
+    border-color: var(--ink);
+  }
+
+  .button.primary:not(:disabled):hover {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+}
+
+.button:not(:disabled):active {
+  transform: translateY(1px);
 }
 
 .button:disabled {
@@ -293,6 +316,7 @@ textarea {
   font-family: var(--mono);
   font-size: 1rem;
   line-height: 1.5;
+  tab-size: 2;
   resize: vertical;
 }
 
@@ -367,6 +391,7 @@ code {
 }
 
 .callout {
+  margin-block: 1rem 0;
   padding: 0.9rem 1rem;
   border-inline-start: 3px solid var(--serious);
   background: var(--serious-soft);
@@ -405,6 +430,7 @@ code {
   border-block: 1px solid var(--line);
   color: var(--muted);
   font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
 }
 
 /* User-supplied label text and attribute values can contain unbroken tokens.
@@ -477,6 +503,7 @@ code {
   margin: 0;
   padding: 0.55rem 0;
   overflow: auto;
+  overscroll-behavior: contain;
   list-style: none;
   border: 1px solid var(--line);
   border-radius: 0.5rem;
@@ -484,6 +511,7 @@ code {
   font-family: var(--mono);
   font-size: 0.78rem;
   line-height: 1.65;
+  tab-size: 2;
 }
 
 .code li {
@@ -707,8 +735,18 @@ code {
 }
 
 @media (max-width: 56rem) {
+  /* Focus scrolls the target into view; reserve room so the sticky switcher
+     does not sit on top of the control that just received focus. */
+  .workbench :is(a[href], button, input, select, textarea):focus-visible {
+    scroll-margin-block-start: 7.5rem;
+  }
+
   .tabs {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 5;
     display: flex;
+    flex-wrap: wrap;
     gap: 0.35rem;
     margin-block-end: 0.7rem;
     padding: 0.3rem;
@@ -717,9 +755,13 @@ code {
     background: var(--paper-deep);
   }
 
+  /* Labels size to their own text, so "Announcement" keeps its full width
+     instead of overflowing an equal third at 320px. If a text-spacing
+     override pushes the row wider, the third label wraps to its own row at
+     full width instead of clipping or widening the page. */
   .tab {
-    flex: 1;
-    min-width: 0;
+    flex: 1 1 auto;
+    min-width: max-content;
     min-height: 2.75rem;
     padding: 0.4rem 0.6rem;
     border: 0;
@@ -730,6 +772,19 @@ code {
     font-size: 0.85rem;
     font-weight: 600;
     cursor: pointer;
+    touch-action: manipulation;
+    transition: background-color 150ms ease, color 150ms ease, transform 120ms ease;
+  }
+
+  .tab:active {
+    transform: translateY(1px);
+  }
+
+  @media (hover: hover) {
+    .tab:hover {
+      background: color-mix(in oklab, var(--surface) 55%, transparent);
+      color: var(--ink);
+    }
   }
 
   .tab[aria-pressed="true"] {
@@ -774,30 +829,29 @@ code {
     align-items: flex-start;
   }
 
+  /* Align the neutral dot with the first line when the status wraps. */
+  .status-dot {
+    margin-block-start: 0.45em;
+  }
+
   .workbench-head {
     align-items: start;
   }
 
   .workbench-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
     width: 100%;
   }
 
-  .workbench-actions .button {
-    flex: 1;
-  }
-}
-
-@media (max-width: 26rem) {
-  /* Three equal segments cannot hold the word "Announcement" at 320px without
-     forcing the page wider. Two rows keep every label intact and every target
-     at least 44px tall. */
-  .tabs {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .tab[data-view="preview"] {
+  /* Primary action gets its own full-width row; the two secondary actions
+     sit underneath instead of squeezing "Apply safe fixes" into a third. */
+  .workbench-actions #apply {
     grid-column: 1 / -1;
+  }
+
+  .workbench-actions .button {
+    width: 100%;
   }
 }
 
@@ -824,8 +878,24 @@ code {
     border: 1px solid CanvasText;
   }
 
+  /* Keep the offline/neutral mark and the brand check visible when the OS
+     replaces the paper and accent colours. */
   .status-dot,
   .brand-mark {
+    border: 1px solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
     forced-color-adjust: none;
+  }
+
+  /* Selection and the line highlight must not rely on a background wash. */
+  .tab[aria-pressed="true"] {
+    border: 1px solid CanvasText;
+    font-weight: 800;
+  }
+
+  .code li.hit {
+    outline: 2px solid CanvasText;
+    outline-offset: -2px;
   }
 }

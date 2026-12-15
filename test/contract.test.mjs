@@ -35,6 +35,15 @@ test('the page is a module app with a skip link and an honest offline status', (
   assert.match(html, /No credentials are configured/);
 });
 
+test('every panel tab names an existing pane', () => {
+  const html = read('index.html');
+  const targets = [...html.matchAll(/aria-controls="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(targets, ['pane-source', 'pane-issues', 'pane-preview']);
+  for (const id of targets) {
+    assert.ok(html.includes(`id="${id}"`), `${id} must exist in the workbench`);
+  }
+});
+
 test('the server binds all interfaces and honours PORT', () => {
   const server = read('server.mjs');
   assert.match(server, /const host = '0\.0\.0\.0'/);
