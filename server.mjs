@@ -43,7 +43,7 @@ function send(response, status, body, headers = {}) {
   response.end(body);
 }
 
-const server = createServer(async (request, response) => {
+export async function handleRequest(request, response) {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     send(response, 405, 'Method not allowed\n', { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });
     return;
@@ -80,8 +80,22 @@ const server = createServer(async (request, response) => {
   } catch {
     send(response, 404, 'Not found\n', { 'Content-Type': 'text/plain; charset=utf-8' });
   }
-});
+}
 
-server.listen(port, host, () => {
-  console.log(`Announce is listening on http://${host}:${port}`);
-});
+// Exported so tests can bind an ephemeral port instead of 4173.
+export function createStaticServer() {
+  return createServer(handleRequest);
+}
+
+export function startServer() {
+  const server = createStaticServer();
+  server.listen(port, host, () => {
+    console.log(`Announce is listening on http://${host}:${port}`);
+  });
+  return server;
+}
+
+const isMain = Boolean(process.argv[1])
+  && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMain) startServer();

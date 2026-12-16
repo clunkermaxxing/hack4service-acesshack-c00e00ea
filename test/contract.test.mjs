@@ -13,6 +13,7 @@ const MODULES = [
   'src/findings.mjs',
   'src/repair.mjs',
   'src/sample.mjs',
+  'src/session.mjs',
   'src/text.mjs',
 ];
 
@@ -49,6 +50,7 @@ test('the server binds all interfaces and honours PORT', () => {
   assert.match(server, /const host = '0\.0\.0\.0'/);
   assert.match(server, /process\.env\.PORT/);
   assert.match(server, /server\.listen\(port, host/);
+  assert.match(server, /export function createStaticServer/);
 });
 
 test('the app does not persist user fragments', () => {

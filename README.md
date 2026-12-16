@@ -14,7 +14,7 @@ This prototype tests that in the smallest useful loop:
 4. Apply one narrow repair — associate an existing visible `<label>` immediately before an unnamed control — by inserting attributes, never by rewriting markup.
 5. Undo restores the exact original string; reparsing the result is verified before it is shown.
 
-The deliberately broken sample exercises a placeholder-only field, an unassociated visible label, duplicate ids, ungrouped radios, an unlabelled consent checkbox and a button without an explicit type. Only the unassociated email label is auto-fixable, which is the honest outcome.
+The deliberately broken sample exercises a placeholder-only field, an unassociated visible label, duplicate ids (the second phone input loses its name because a `for` label resolves only to the first id), ungrouped radios, an unlabelled consent checkbox, an unassociated consent error and a button without an explicit type. Only the unassociated email label is auto-fixable, which is the honest outcome.
 
 ## Run
 
@@ -26,7 +26,7 @@ PORT=4173 node server.mjs
 
 `server.mjs` binds `0.0.0.0` (not loopback) and reads `PORT` with a 4173 fallback. The app is static; analysis happens in the tab. There is no `DATA_DIR` use and no persistence: the fragment lives only in the current tab, and export is a local Blob download. `DATA_DIR` is intentionally unused because no state outlives the page.
 
-Tests use only Node 24 built-ins, need no credentials, and bind no ports:
+Tests use only Node 24 built-ins, need no credentials and make no external network calls. The HTTP integration test binds an ephemeral port on loopback only:
 
 ```sh
 npm test                            # every suite
@@ -34,24 +34,26 @@ node --test test/journey.test.mjs   # sample → repair → re-check → undo fa
 node --test test/repair.test.mjs    # repair safety and byte preservation
 ```
 
-The suite covers parser recovery, accessible-name precedence, finding severity and dedup, repair safety, the end-to-end journey facts, and contract checks that shipped files make no network calls and persist nothing.
+The suite covers parser recovery and line indexing, accessible-name precedence and duplicate-id limits, finding severity and dedup, repair safety and post-repair verification, the end-to-end journey facts, the DOM-free session transitions app.js calls, a loopback HTTP integration test, and contract checks that shipped files make no network calls and persist nothing.
 
 ## What the code and fixtures are designed to show
 
-These are implemented guarantees, each pinned by `node --test`; run the commands above to reproduce them.
+Each behavior below has a `node:test` case in this tree; run the commands above to reproduce them. The current tree has not been executed in this session, so treat the cases as declarations until a run is recorded.
 
 - The tokenizer handles quoted/unquoted/boolean attributes, entities, comments, doctypes, void elements, self-closing syntax, raw `script`/`style`/`template` content, textarea content, duplicate attributes (first wins), unclosed elements and stray closing tags, with source ranges retained.
-- Accessible-name precedence is implemented for `aria-labelledby`, `aria-label`, for-associated labels, wrapping labels, button text, submit/reset defaults, `alt`, `title` and placeholder fallback. Hidden `aria-labelledby` targets and hidden button text are skipped.
-- Findings are ordered by severity then document order, deduplicated, and include line/snippet evidence. A known-valid fixture produces zero findings; the broken fixture produces exactly six.
-- The label repair is idempotent, refuses to invent label text, never reaches past a control for a label, preserves unrelated bytes, generates a collision-free id when needed, and keeps each label/id pair atomic (both insertions are computed before either is kept). A label is eligible only when it is visible, does not already name another control, and the control's id (if any) resolves back to that control; a hidden label, a label wrapping another control and an ambiguous duplicate id all stay manual, with tests for each.
+- Accessible-name precedence is implemented for `aria-labelledby`, `aria-label`, for-associated labels, wrapping labels, button text, submit/reset defaults, `alt`, `title` and placeholder fallback. Hidden `aria-labelledby` targets and hidden button text are skipped. A `for` label names only the first element with that id, and only if that element is the control; a later duplicate id does not inherit the name. A label with a `for` attribute is never treated as a wrapping label, and a wrapping label names only its first labelable descendant.
+- Controls hidden by themselves or any ancestor (`hidden`, `aria-hidden="true"`, inline `display:none`/`visibility:hidden`) are left out of the control list and finding set rather than offered as repairs.
+- Findings are ordered by severity then document order, deduplicated, and include line/snippet evidence. A known-valid fixture produces zero findings; the broken fixture produces exactly eight: three critical missing names, a placeholder-only name, a duplicate id, an ungrouped radio pair, an unassociated adjacent error and a button without a type. Line numbers come from a precomputed line-start table and binary search, not a per-finding scan.
+- The label repair is idempotent, refuses to invent label text, never reaches past a control for a label, preserves unrelated bytes, generates a collision-free id when needed, and keeps each label/id pair atomic (both insertions are computed before either is kept). A label is eligible only when it is visible, has no `for` attribute at all (an empty `for=""` and a bare `for` both count as present), does not already name another control, and the control's id (if any) resolves back to that control. After reparse, the repair is accepted only if the targeted control now has a label-derived name and its missing-name finding is gone; otherwise the whole batch is refused. A hidden label, a label wrapping another control and an ambiguous duplicate id all stay manual, with tests for each.
+- Orphan labels are reported when `for` points to a missing id, to a non-labelable element such as a `<div>`, or to an empty id, and when a label with no `for` neither wraps a labelable control nor immediately precedes one. An adjacent `role="alert"` or assertive live region that the control does not reference is reported as an unassociated error; the association stays manual because the control may still need a name first.
 - Source is always rendered with `textContent`; scripts and styles are stripped from analysis and never injected. The page has a skip link and an honest "Live services: none" status.
 - Contract tests check that shipped modules contain no `fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon` or `EventSource`, and that the app does not persist fragments.
 
 ## Validation status
 
-The analysis and repair logic is pinned by `node --test` (61 cases: 60 from the build checkpoint plus one pane-wiring contract check added in the polish pass). The prototype checkpoint ran green with `node --test` and in Chromium at desktop and mobile widths. That green run predates the build and polish edits, so it is history, not evidence for the current tree. This polish session had no shell or browser: the changes below were traced against the source but not executed. Re-run the commands above before submitting. The remaining gates:
+The current tree contains the parser, name, finding, repair, journey, session, server and contract test files, including a loopback HTTP integration test on an ephemeral port and DOM-free tests of the state transitions app.js calls. **No test run has been recorded for this tree.** The earlier prototype checkpoint ran green before the build and polish edits; that result is history, not evidence for the current source. This repair session had no shell and no browser, so every change below was traced against the source but not executed. Re-run the commands above before submitting. The remaining gates:
 
-- Run `npm test`; require every case to pass.
+- Run `npm test`; require every case to pass, including the new server and session suites.
 - In Chromium at 1280×800, 390×844 and 320×640, complete the sample journey with the keyboard only: load the sample, apply, undo, switch panels below 56 rem, copy and download. Check visible focus at each step, the polite live-region message, and no horizontal page scroll at 320 px.
 - Check 200% and 400% zoom reflow, the text-spacing override, forced-colors mode and `prefers-reduced-motion`.
 - Spot-check the repaired sample with NVDA or VoiceOver. Announcement strings are estimates from a documented subset, not screen-reader parity. Record the gap if no screen reader is available.
@@ -60,9 +62,9 @@ The analysis and repair logic is pinned by `node --test` (61 cases: 60 from the 
 
 ## Scope
 
-Checked: visible label and association, placeholder-only names, duplicate ids, radio/checkbox grouping with `fieldset`/`legend`, required state in announcements, `aria-describedby`/`aria-errormessage`/`aria-labelledby` references, orphan labels, button type, and control type/role naming.
+Checked: visible label and association (including duplicate-id resolution and wrapping-label limits), placeholder-only names, duplicate ids, radio/checkbox grouping with `fieldset`/`legend`, required state in announcements, `aria-describedby`/`aria-errormessage`/`aria-labelledby` references, orphan labels whose target is missing, empty or non-labelable, labels that name no control, an adjacent `role="alert"`/assertive message the control does not reference, hidden controls and hidden ancestors, button type, and control type/role naming.
 
-Explicitly not checked: JavaScript behavior, visual layout, color contrast, motion, authentication flows, full-page landmarks/headings, CSS from external stylesheets, or whether label wording is meaningful. This is not a compliance certificate.
+Explicitly not checked: JavaScript behavior, visual layout, color contrast, motion, authentication flows, full-page landmarks/headings, CSS from external stylesheets, whether label wording is meaningful, or whether an error message that is not an adjacent alert belongs to a control. This is not a compliance certificate.
 
 The parser strips `script`, `style` and `template` content, ignores comments, caps input at 200 KB, and reports recovery notes. It does not render user HTML anywhere. Repairs preserve the rest of the fragment as written, so the export is not a sanitizer: inline event handlers or unsafe attributes in the input remain in the downloaded file, though this app never executes them. Run a separate sanitizer before publishing untrusted markup.
 
@@ -108,18 +110,34 @@ The polish pass made five evidence-led changes without touching the tokens or th
 
 The interaction, keyboard and narrow-screen changes map to the planned focus-ring, touch-target and form-field checks at <https://ui-skills.com/playbook/show-visible-focus-rings>, <https://ui-skills.com/playbook/use-large-touch-targets> and <https://ui-skills.com/playbook/label-every-form-field> (index entries observed on the inspected playbook; the first two pages were not opened), plus the focus/keyboard portion of <https://ui-skills.com/skills/jakubkrehel/better-accessibility> and the honest-state pattern at <https://interfacelineage.com>. The `hover: hover`, `text-wrap: pretty`, `tab-size`, `overflow` and wrap-based switcher are implementation inferences, not claims about those pages. No reference assets were copied. No browser render was available this session, so none of these states is visually verified.
 
+## Submission deliverables (not complete)
+
+| Item | Status |
+| --- | --- |
+| Public project URL | Not deployed. No live URL exists in this tree; deploying and confirming `0.0.0.0`/`PORT` behavior is an external step this role did not take. |
+| Description | This README plus the in-app scope and offline copy. |
+| Three screenshots | Missing. The workbench, before/after announcement, and 320 px/keyboard states have not been captured. |
+| Tech stack | Node 24 built-ins; dependency-free HTML/CSS/ES modules; `node:test`; no runtime packages. |
+| Source link | This repository. No public remote URL is recorded here. |
+| Video (optional) | Not recorded. |
+
+Do not fill these with invented links or images. The honest state is "built, not yet packaged."
+
 ## Files
 
 | Path | Role |
 | --- | --- |
-| `src/parser.mjs` | Tolerant tokenizer/tree builder with source ranges and recovery notes |
+| `src/parser.mjs` | Tolerant tokenizer/tree builder with source ranges, recovery notes and a line-start index |
 | `src/accname.mjs` | Accessible-name estimate, roles, group label, announcement string |
 | `src/findings.mjs` | Deterministic checks, severity and evidence |
-| `src/repair.mjs` | Minimal attribute-insertion repair with reparse verification |
+| `src/repair.mjs` | Minimal attribute-insertion repair with post-repair association verification |
 | `src/sample.mjs` | Broken fixture and valid fixture, clearly sample data |
+| `src/session.mjs` | DOM-free load, apply, stop and undo state transitions used by app.js |
 | `src/text.mjs` | Whitespace, HTML and attribute escaping |
 | `app.js` | Local UI: source, findings, before/after announcements, changelog, undo |
 | `boot.js` | Explains the local-server step if the page is opened as a file |
-| `server.mjs` | Static Node server on `0.0.0.0:$PORT`, CSP, no writes |
+| `server.mjs` | Static Node server on `0.0.0.0:$PORT`, CSP, no writes, exported handler for tests |
 | `test/journey.test.mjs` | End-to-end sample → repair → re-check → undo facts |
-| `test/*.test.mjs` | Parser, accname, findings, repair, journey and contract tests |
+| `test/session.test.mjs` | The same journey through the state module app.js calls |
+| `test/server.test.mjs` | Loopback GET/HEAD/405/traversal/CSP checks on an ephemeral port |
+| `test/*.test.mjs` | Parser, accname, findings, repair, journey, session, server and contract tests |

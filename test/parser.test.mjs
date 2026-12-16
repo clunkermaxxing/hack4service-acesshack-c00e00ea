@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 
 import {
   MAX_INPUT_BYTES,
+  buildLineIndex,
   findAll,
+  lineAtIndex,
+  lineOf,
   parse,
   textContent,
 } from '../src/parser.mjs';
@@ -97,4 +100,12 @@ test('accepts self-closing input syntax', () => {
   const [input] = findAll(result.doc, 'input');
   assert.equal(input.attrs.id, 'x');
   assert.equal(input.selfClosing, true);
+});
+
+test('the precomputed line index matches lineOf at every offset', () => {
+  const source = 'one\ntwo\n\nfour\nfive';
+  const starts = buildLineIndex(source);
+  for (let index = 0; index <= source.length; index += 1) {
+    assert.equal(lineAtIndex(index, starts), lineOf(source, index), `offset ${index}`);
+  }
 });

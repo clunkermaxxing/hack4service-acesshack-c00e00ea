@@ -1,7 +1,15 @@
 // Deterministic findings for a form fragment. No network, no model, no scores.
 // Severity is a repair priority, not a legal compliance rating.
 
-import { findAll, isHidden, lineOf, parse, textContent, walk } from './parser.mjs';
+import {
+  buildLineIndex,
+  findAll,
+  isHidden,
+  lineAtIndex,
+  parse,
+  textContent,
+  walk,
+} from './parser.mjs';
 import {
   accessibleName,
   controlRole,
@@ -14,9 +22,29 @@ import { normalizeSpace } from './text.mjs';
 export const SEVERITY_RANK = { critical: 0, serious: 1, moderate: 2 };
 
 const CONTROLS = new Set(['input', 'select', 'textarea', 'button']);
+const LABELABLE_TAGS = ['input', 'select', 'textarea', 'button'];
 
 function isControl(node) {
   return node.type === 'element' && CONTROLS.has(node.tag);
+}
+
+function isLabelable(node) {
+  if (!node || node.type !== 'element' || !LABELABLE_TAGS.includes(node.tag)) return false;
+  if (node.tag !== 'input') return true;
+  return (node.attrs.type || 'text').toLowerCase() !== 'hidden';
+}
+
+// hidden="", aria-hidden="true" or display:none on any ancestor removes the
+// subtree from the accessibility tree. Analysing a hidden control would invent
+// a finding for something a screen reader never reaches, and a repair there
+// would be busywork.
+function hiddenInTree(node, context) {
+  let current = node;
+  while (current && current.type === 'element') {
+    if (isHidden(current)) return true;
+    current = context.parents.get(current);
+  }
+  return false;
 }
 
 function previousElementSibling(parent, node) {
@@ -29,36 +57,40 @@ function previousElementSibling(parent, node) {
   return null;
 }
 
-const LABELABLE_TAGS = ['input', 'select', 'textarea', 'button'];
-
-function isLabelable(node) {
-  if (!node || node.type !== 'element' || !LABELABLE_TAGS.includes(node.tag)) return false;
-  if (node.tag !== 'input') return true;
-  return (node.attrs.type || 'text').toLowerCase() !== 'hidden';
+function nextElementSibling(parent, node) {
+  if (!parent || !parent.children) return null;
+  const index = parent.children.indexOf(node);
+  if (index < 0) return null;
+  for (let i = index + 1; i < parent.children.length; i += 1) {
+    if (parent.children[i].type === 'element') return parent.children[i];
+  }
+  return null;
 }
 
 // A label is only a safe automatic repair when it is visible, has no for
-// attribute yet, is not already naming another control, and the control's id
+// attribute at all (an empty for="" is still an attribute and wins in a
+// parser), is not already naming another control, and the control's id
 // (if any) resolves back to that same control. Anything else is a human call.
 function safeLabelCandidate(label, control, context) {
   if (!label || label.type !== 'element' || label.tag !== 'label') return false;
-  if (label.attrs.for) return false;
-  if (isHidden(label)) return false;
+  if ('for' in label.attrs) return false;
+  if (hiddenInTree(label, context)) return false;
   if (findAll(label, LABELABLE_TAGS).some(isLabelable)) return false;
   const id = control.attrs.id;
   if (id && context.ids.get(id) !== control) return false;
   return true;
 }
 
-function snippet(source, node) {
-  const lineStart = source.lastIndexOf('\n', node.start - 1) + 1;
-  let lineEnd = source.indexOf('\n', node.start);
-  if (lineEnd === -1) lineEnd = source.length;
+function snippet(source, lines, node) {
+  const line = lineAtIndex(node.start, lines);
+  const lineStart = lines[line - 1];
+  const nextStart = lines[line];
+  const lineEnd = nextStart === undefined ? source.length : nextStart - 1;
   const text = source.slice(lineStart, lineEnd).trim();
   return text.length > 160 ? `${text.slice(0, 157)}...` : text;
 }
 
-function makeFinding(source, data) {
+function makeFinding(source, lines, data) {
   return {
     id: `${data.code}:${data.key ?? data.node.start}`,
     code: data.code,
@@ -68,11 +100,17 @@ function makeFinding(source, data) {
     criterion: data.criterion || null,
     element: {
       tag: data.node.tag,
-      line: lineOf(source, data.node.start),
-      snippet: snippet(source, data.node),
+      line: lineAtIndex(data.node.start, lines),
+      snippet: snippet(source, lines, data.node),
     },
     fix: data.fix || null,
   };
+}
+
+function isAlertMessage(node) {
+  return Boolean(node)
+    && node.type === 'element'
+    && (node.attrs.role === 'alert' || node.attrs['aria-live'] === 'assertive');
 }
 
 export function analyze(source) {
@@ -92,6 +130,7 @@ export function analyze(source) {
   }
 
   const { doc } = parsed;
+  const lines = buildLineIndex(source);
   const context = makeContext(doc);
   const findings = [];
   const controls = [];
@@ -112,6 +151,7 @@ export function analyze(source) {
     if (!isControl(node)) continue;
     const role = controlRole(node);
     if (!role) continue;
+    if (hiddenInTree(node, context)) continue;
 
     const info = accessibleName(node, context);
     const group = groupLabel(node, context);
@@ -121,7 +161,7 @@ export function analyze(source) {
       source: info.source,
       role,
       group,
-      line: lineOf(source, node.start),
+      line: lineAtIndex(node.start, lines),
       announcement: describeControl(node, info, context, group),
     });
 
@@ -133,7 +173,7 @@ export function analyze(source) {
       const canAssociate = Boolean(
         labelText && safeLabelCandidate(previous, node, context),
       );
-      findings.push(makeFinding(source, {
+      findings.push(makeFinding(source, lines, {
         code: 'missing-name',
         severity: 'critical',
         node,
@@ -145,7 +185,7 @@ export function analyze(source) {
           : null,
       }));
     } else if (info.source === 'placeholder') {
-      findings.push(makeFinding(source, {
+      findings.push(makeFinding(source, lines, {
         code: 'placeholder-only',
         severity: 'serious',
         node,
@@ -164,7 +204,7 @@ export function analyze(source) {
         .filter(Boolean)
         .filter((id) => !context.ids.has(id));
       if (missing.length === 0) continue;
-      findings.push(makeFinding(source, {
+      findings.push(makeFinding(source, lines, {
         code: 'dangling-reference',
         severity: 'serious',
         key: `${node.start}:${attribute}`,
@@ -174,11 +214,35 @@ export function analyze(source) {
         criterion: 'WCAG 1.3.1 Info and Relationships; 3.3.1 Error Identification',
       }));
     }
+
+    // A visible error immediately after a control is strong evidence that the
+    // message belongs to it. It stays a human decision: this build will not
+    // attach error text to a control that still has no name.
+    const error = nextElementSibling(parent, node);
+    if (isAlertMessage(error) && !hiddenInTree(error, context)) {
+      const errorText = normalizeSpace(textContent(error));
+      const errorId = error.attrs.id;
+      const associated = new Set([
+        ...(node.attrs['aria-describedby'] || '').split(/\s+/).filter(Boolean),
+        ...(node.attrs['aria-errormessage'] || '').split(/\s+/).filter(Boolean),
+      ]);
+      if (errorText && (!errorId || !associated.has(errorId))) {
+        findings.push(makeFinding(source, lines, {
+          code: 'unassociated-error',
+          severity: 'serious',
+          key: `${node.start}:error`,
+          node,
+          title: 'Adjacent error message is not associated',
+          detail: `The ${errorId ? `message id="${errorId}"` : 'message'} immediately after this control says "${errorText}", but the control has no aria-describedby or aria-errormessage reference to it. A screen reader user may not hear the error when focus returns. This build leaves the association to a person because the control may still need a label first.`,
+          criterion: 'WCAG 3.3.1 Error Identification; 1.3.1 Info and Relationships',
+        }));
+      }
+    }
   }
 
   for (const [id, nodes] of idsSeen) {
     if (nodes.length < 2) continue;
-    findings.push(makeFinding(source, {
+    findings.push(makeFinding(source, lines, {
       code: 'duplicate-id',
       severity: 'serious',
       node: nodes[1],
@@ -191,6 +255,7 @@ export function analyze(source) {
   const groups = new Map();
   for (const { node } of elements) {
     if (node.tag !== 'input') continue;
+    if (hiddenInTree(node, context)) continue;
     const type = (node.attrs.type || '').toLowerCase();
     if (type !== 'radio' && type !== 'checkbox') continue;
     const name = node.attrs.name;
@@ -202,7 +267,7 @@ export function analyze(source) {
   for (const [, nodes] of groups) {
     if (nodes.length < 2) continue;
     if (groupLabel(nodes[0], context)) continue;
-    findings.push(makeFinding(source, {
+    findings.push(makeFinding(source, lines, {
       code: 'ungrouped-group',
       severity: 'moderate',
       node: nodes[0],
@@ -212,9 +277,11 @@ export function analyze(source) {
     }));
   }
 
-  for (const { node } of elements) {
+  for (const { node, parent } of elements) {
+    if (hiddenInTree(node, context)) continue;
+
     if (node.tag === 'button' && !('type' in node.attrs)) {
-      findings.push(makeFinding(source, {
+      findings.push(makeFinding(source, lines, {
         code: 'button-no-type',
         severity: 'moderate',
         node,
@@ -225,16 +292,53 @@ export function analyze(source) {
     }
 
     if (node.tag === 'label') {
-      const target = node.attrs.for;
-      if (target && !context.ids.has(target)) {
-        findings.push(makeFinding(source, {
-          code: 'orphan-label',
-          severity: 'serious',
-          node,
-          title: `Label points to missing id "${target}"`,
-          detail: `The label is visible, but for="${target}" matches no element, so the label is not associated with a control.`,
-          criterion: 'WCAG 1.3.1 Info and Relationships; 3.3.2 Labels or Instructions',
-        }));
+      if ('for' in node.attrs) {
+        const target = node.attrs.for;
+        if (!target) {
+          findings.push(makeFinding(source, lines, {
+            code: 'orphan-label',
+            severity: 'serious',
+            node,
+            title: 'Label has an empty for attribute',
+            detail: 'An empty for="" names no id, so the label is not associated with any control. Remove the attribute and associate the label explicitly.',
+            criterion: 'WCAG 1.3.1 Info and Relationships; 3.3.2 Labels or Instructions',
+          }));
+        } else if (!context.ids.has(target)) {
+          findings.push(makeFinding(source, lines, {
+            code: 'orphan-label',
+            severity: 'serious',
+            node,
+            title: `Label points to missing id "${target}"`,
+            detail: `The label is visible, but for="${target}" matches no element, so the label is not associated with a control.`,
+            criterion: 'WCAG 1.3.1 Info and Relationships; 3.3.2 Labels or Instructions',
+          }));
+        } else {
+          const targetNode = context.ids.get(target);
+          if (!isLabelable(targetNode)) {
+            findings.push(makeFinding(source, lines, {
+              code: 'orphan-label',
+              severity: 'serious',
+              node,
+              title: `Label points to <${targetNode.tag}>, which cannot be labelled`,
+              detail: `for="${target}" resolves to a <${targetNode.tag}> element. Only input (except type="hidden"), select, textarea and button accept a label, so this label names nothing.`,
+              criterion: 'WCAG 1.3.1 Info and Relationships; 3.3.2 Labels or Instructions',
+            }));
+          }
+        }
+      } else {
+        const wraps = findAll(node, LABELABLE_TAGS).some(isLabelable);
+        const next = nextElementSibling(parent, node);
+        const namesNext = Boolean(next && isLabelable(next));
+        if (!wraps && !namesNext) {
+          findings.push(makeFinding(source, lines, {
+            code: 'orphan-label',
+            severity: 'serious',
+            node,
+            title: 'Label names no control',
+            detail: 'This label has no for attribute, wraps no labelable control, and is not immediately followed by one. Its text is visible but nothing a screen reader reaches is named by it.',
+            criterion: 'WCAG 1.3.1 Info and Relationships; 3.3.2 Labels or Instructions',
+          }));
+        }
       }
     }
   }

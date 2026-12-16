@@ -95,6 +95,37 @@ test('button text skips hidden descendants', () => {
   assert.equal(result.source, 'text');
 });
 
+test('a duplicate id later in the document does not inherit the label', () => {
+  const { doc } = parse('<label for="f">Email</label><input id="f"><input id="f">');
+  const context = makeContext(doc);
+  const inputs = findAll(doc, 'input');
+  assert.equal(accessibleName(inputs[0], context).name, 'Email');
+  assert.equal(accessibleName(inputs[1], context).name, '');
+});
+
+test('a label with for is not a wrapping label for a different control', () => {
+  const { doc } = parse('<label for="a">Name <input id="b"></label><input id="a">');
+  const context = makeContext(doc);
+  const byId = new Map(findAll(doc, 'input').map((input) => [input.attrs.id, input]));
+  assert.equal(accessibleName(byId.get('a'), context).name, 'Name');
+  assert.equal(accessibleName(byId.get('b'), context).name, '');
+});
+
+test('a wrapping label names only its first labelable descendant', () => {
+  const { doc } = parse('<label>Name <input id="a"><input id="b"></label>');
+  const context = makeContext(doc);
+  const byId = new Map(findAll(doc, 'input').map((input) => [input.attrs.id, input]));
+  assert.equal(accessibleName(byId.get('a'), context).name, 'Name');
+  assert.equal(accessibleName(byId.get('b'), context).name, '');
+});
+
+test('a label hidden by an ancestor does not name a visible control', () => {
+  const { doc } = parse('<div hidden><label for="f">Email</label></div><input id="f">');
+  const context = makeContext(doc);
+  const [input] = findAll(doc, 'input');
+  assert.equal(accessibleName(input, context).name, '');
+});
+
 test('announcement includes role, required state and description', () => {
   const { doc } = parse(
     '<label for="e">Email</label><input id="e" type="email" required aria-describedby="hint"><p id="hint">We reply within a day.</p>',

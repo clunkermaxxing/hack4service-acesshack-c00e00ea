@@ -20,6 +20,7 @@ test('after the repair the email control has a real name and one finding fewer',
   const before = analyze(SAMPLE);
   const repaired = repair(SAMPLE);
   const after = analyze(repaired.source);
+  assert.equal(before.findings.length, 8);
   assert.equal(after.findings.length, before.findings.length - 1);
   const email = after.controls.find((control) => control.node.attrs.id === 'email');
   assert.equal(email.name, 'Email address');
@@ -120,4 +121,40 @@ test('an id that resolves to a different element blocks the repair', () => {
   const result = repair(source);
   assert.equal(result.applied, 0);
   assert.equal(result.source, source);
+});
+
+test('an empty for attribute is already a for attribute and blocks the repair', () => {
+  const source = '<label for="">Email</label><input type="email" name="email">';
+  const analysis = analyze(source);
+  const missing = analysis.findings.find((finding) => finding.code === 'missing-name');
+  assert.ok(missing);
+  assert.equal(missing.fix, null);
+  assert.ok(analysis.findings.some((finding) => finding.code === 'orphan-label'));
+
+  const result = repair(source);
+  assert.equal(result.ok, true);
+  assert.equal(result.applied, 0);
+  assert.equal(result.source, source);
+});
+
+test('a whitespace for attribute and a bare for attribute also block the repair', () => {
+  for (const source of [
+    '<label for=" ">Email</label><input type="email" name="email">',
+    '<label for>Email</label><input type="email" name="email">',
+  ]) {
+    const result = repair(source);
+    assert.equal(result.ok, true, source);
+    assert.equal(result.applied, 0, source);
+    assert.equal(result.source, source, source);
+  }
+});
+
+test('repeating Apply never stacks a second for attribute', () => {
+  const once = repair(SAMPLE);
+  const twice = repair(once.source);
+  const thrice = repair(twice.source);
+  assert.equal(twice.applied, 0);
+  assert.equal(thrice.applied, 0);
+  assert.equal(thrice.source, once.source);
+  assert.equal((once.source.match(/for="email"/g) || []).length, 1);
 });

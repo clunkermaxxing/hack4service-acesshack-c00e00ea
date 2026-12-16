@@ -9,17 +9,17 @@ import { analyze, countBySeverity, fixableFindings } from '../src/findings.mjs';
 import { repair } from '../src/repair.mjs';
 import { SAMPLE } from '../src/sample.mjs';
 
-test('the sample journey: six findings, one repair, five findings, then stop', () => {
+test('the sample journey: eight findings, one repair, seven findings, then stop', () => {
   const before = analyze(SAMPLE);
-  assert.equal(before.findings.length, 6);
+  assert.equal(before.findings.length, 8);
   assert.equal(fixableFindings(before.findings).length, 1);
 
   const first = repair(SAMPLE);
   assert.equal(first.applied, 1);
   const after = analyze(first.source);
-  assert.equal(after.findings.length, 5);
+  assert.equal(after.findings.length, 7);
   assert.equal(fixableFindings(after.findings).length, 0);
-  assert.equal(countBySeverity(after.findings).critical, 1);
+  assert.equal(countBySeverity(after.findings).critical, 2);
 
   const second = repair(first.source);
   assert.equal(second.applied, 0);
@@ -40,7 +40,7 @@ test('undo restores the original analysis, not a cached count', () => {
   const repaired = repair(SAMPLE).source;
   assert.notEqual(repaired, SAMPLE);
   const undone = analyze(SAMPLE);
-  assert.equal(undone.findings.length, 6);
+  assert.equal(undone.findings.length, 8);
   const email = undone.controls.find((control) => control.node.attrs.id === 'email');
   assert.equal(email.name, '');
   assert.match(email.announcement, /^Unlabelled edit, required\./);
@@ -49,8 +49,8 @@ test('undo restores the original analysis, not a cached count', () => {
 test('the repaired sample leaves the human-decision findings in place', () => {
   const analysis = analyze(repair(SAMPLE).source);
   const codes = analysis.findings.map((finding) => finding.code);
-  assert.equal(codes.length, 5);
-  for (const code of ['missing-name', 'placeholder-only', 'duplicate-id', 'ungrouped-group', 'button-no-type']) {
+  assert.equal(codes.length, 7);
+  for (const code of ['missing-name', 'placeholder-only', 'duplicate-id', 'ungrouped-group', 'unassociated-error', 'button-no-type']) {
     assert.ok(codes.includes(code), `${code} should remain after the safe repair`);
   }
 });

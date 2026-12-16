@@ -10,12 +10,13 @@ test('the intentionally broken sample yields the documented finding set', () => 
   assert.equal(analysis.ok, true);
   const codes = analysis.findings.map((finding) => finding.code);
 
-  assert.equal(codes.filter((code) => code === 'missing-name').length, 2);
+  assert.equal(codes.filter((code) => code === 'missing-name').length, 3);
   assert.equal(codes.filter((code) => code === 'placeholder-only').length, 1);
   assert.equal(codes.filter((code) => code === 'duplicate-id').length, 1);
   assert.equal(codes.filter((code) => code === 'ungrouped-group').length, 1);
   assert.equal(codes.filter((code) => code === 'button-no-type').length, 1);
-  assert.equal(analysis.findings.length, 6);
+  assert.equal(codes.filter((code) => code === 'unassociated-error').length, 1);
+  assert.equal(analysis.findings.length, 8);
 });
 
 test('findings are ordered by severity, then document order', () => {
@@ -25,8 +26,9 @@ test('findings are ordered by severity, then document order', () => {
     assert.ok(ranks[index] >= ranks[index - 1]);
   }
   const critical = analysis.findings.filter((finding) => finding.severity === 'critical');
-  assert.equal(critical.length, 2);
+  assert.equal(critical.length, 3);
   assert.ok(critical[0].element.line < critical[1].element.line);
+  assert.ok(critical[1].element.line < critical[2].element.line);
 });
 
 test('a valid fragment has no critical or serious findings', () => {
@@ -116,4 +118,87 @@ test('the sample announcement for the unlabelled checkbox is honest', () => {
   assert.ok(checkbox);
   assert.equal(checkbox.name, '');
   assert.match(checkbox.announcement, /^Unlabelled checkbox\./);
+});
+
+test('a later duplicate id does not inherit the first element label', () => {
+  const analysis = analyze('<label for="x">Name</label><input id="x"><input id="x">');
+  assert.equal(analysis.controls[0].name, 'Name');
+  assert.equal(analysis.controls[1].name, '');
+  const missing = analysis.findings.filter((finding) => finding.code === 'missing-name');
+  assert.equal(missing.length, 1);
+  assert.equal(missing[0].element.line, 1);
+});
+
+test('a label with for is not also a wrapping label', () => {
+  const analysis = analyze('<label for="a">Name <input id="b"></label><input id="a">');
+  const byId = new Map(analysis.controls.map((control) => [control.node.attrs.id, control]));
+  assert.equal(byId.get('a').name, 'Name');
+  assert.equal(byId.get('b').name, '');
+  assert.equal(analysis.findings.filter((finding) => finding.code === 'missing-name').length, 1);
+});
+
+test('a wrapping label names only its first labelable descendant', () => {
+  const analysis = analyze('<label>Name <input id="a"><input id="b"></label>');
+  const byId = new Map(analysis.controls.map((control) => [control.node.attrs.id, control]));
+  assert.equal(byId.get('a').name, 'Name');
+  assert.equal(byId.get('b').name, '');
+});
+
+test('controls hidden by themselves or an ancestor are not analyzed', () => {
+  for (const source of [
+    '<input type="text" name="self" hidden>',
+    '<div hidden><label>Email</label><input type="email" name="email"></div>',
+    '<div aria-hidden="true"><input type="text" name="aria"></div>',
+  ]) {
+    const analysis = analyze(source);
+    assert.equal(analysis.controls.length, 0, source);
+    assert.equal(analysis.findings.length, 0, source);
+  }
+});
+
+test('an adjacent alert is reported when the control does not reference it', () => {
+  const source = '<label for="c">I agree</label><input id="c" type="checkbox"><p id="e" role="alert">Required</p>';
+  const analysis = analyze(source);
+  const finding = analysis.findings.find((item) => item.code === 'unassociated-error');
+  assert.ok(finding);
+  assert.match(finding.detail, /Required/);
+  assert.equal(finding.fix, null);
+});
+
+test('an adjacent alert that is referenced is not reported', () => {
+  const source = '<label for="c">I agree</label><input id="c" type="checkbox" aria-describedby="e"><p id="e" role="alert">Required</p>';
+  const analysis = analyze(source);
+  assert.equal(analysis.findings.length, 0);
+});
+
+test('a label pointing at a non-labelable element is an orphan', () => {
+  const analysis = analyze('<label for="box">Name</label><div id="box"></div>');
+  const finding = analysis.findings.find((item) => item.code === 'orphan-label');
+  assert.ok(finding);
+  assert.match(finding.title, /cannot be labelled/);
+});
+
+test('a label with no control is an orphan', () => {
+  const analysis = analyze('<label>Email</label><p>x</p>');
+  const finding = analysis.findings.find((item) => item.code === 'orphan-label');
+  assert.ok(finding);
+  assert.match(finding.title, /names no control/);
+});
+
+test('a label immediately before a control is a repair candidate, not an orphan', () => {
+  const analysis = analyze('<label>Email</label><input type="email" name="email">');
+  assert.equal(analysis.findings.filter((item) => item.code === 'orphan-label').length, 0);
+  assert.equal(analysis.findings.filter((item) => item.code === 'missing-name').length, 1);
+  assert.ok(analysis.findings[0].fix);
+});
+
+test('line numbers stay correct across a large fragment', () => {
+  const count = 1500;
+  const body = Array.from({ length: count }, (_, index) => `<input id="f${index}" type="text">`).join('\n');
+  const analysis = analyze(`<form>\n${body}\n</form>`);
+  assert.equal(analysis.ok, true);
+  assert.equal(analysis.controls.length, count);
+  assert.equal(analysis.controls[count - 1].line, count + 1);
+  assert.equal(analysis.findings.length, count);
+  assert.equal(analysis.findings[analysis.findings.length - 1].element.line, count + 1);
 });

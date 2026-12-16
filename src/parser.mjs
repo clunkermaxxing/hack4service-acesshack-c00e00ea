@@ -71,6 +71,28 @@ export function lineOf(source, index) {
   return line;
 }
 
+// Analysis asks for the line of every control and every finding. Scanning from
+// the start each time is O(n*m) on a 200 KB fragment, so callers that need more
+// than one lookup build the line-start table once and binary-search it.
+export function buildLineIndex(source) {
+  const starts = [0];
+  for (let i = 0; i < source.length; i += 1) {
+    if (source.charCodeAt(i) === 10) starts.push(i + 1);
+  }
+  return starts;
+}
+
+export function lineAtIndex(index, starts) {
+  let low = 0;
+  let high = starts.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    if (starts[middle] <= index) low = middle + 1;
+    else high = middle - 1;
+  }
+  return high + 1;
+}
+
 function readCloseTag(source, start) {
   let i = start + 2;
   const nameStart = i;

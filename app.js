@@ -1,9 +1,16 @@
 import { analyze, countBySeverity, fixableFindings } from './src/findings.mjs';
-import { repair } from './src/repair.mjs';
+import {
+  MAX_BYTES,
+  applySafeFixes,
+  changelogText,
+  createSession,
+  loadFragment,
+  undoRepairs,
+} from './src/session.mjs';
 import { SAMPLE, SAMPLE_NAME } from './src/sample.mjs';
 
-const MAX_BYTES = 200 * 1024;
 const MAX_RENDERED_LINES = 2000;
+const MAX_RENDERED_FINDINGS = 300;
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -36,13 +43,7 @@ const elements = {
   tabs: [...document.querySelectorAll('.tab')],
 };
 
-const state = {
-  original: '',
-  current: '',
-  baseline: null,
-  changes: [],
-  sourceName: '',
-};
+const state = createSession();
 
 let liveTimer = null;
 
@@ -52,10 +53,6 @@ function announce(message) {
   liveTimer = window.setTimeout(() => {
     elements.live.textContent = message;
   }, 40);
-}
-
-function byteLength(value) {
-  return new TextEncoder().encode(value).length;
 }
 
 function node(tag, properties = {}, ...children) {
@@ -76,20 +73,14 @@ function node(tag, properties = {}, ...children) {
 }
 
 function setSource(text, name) {
-  if (!text.trim()) {
-    showHomeError('That fragment is empty. Paste a form fragment or load the sample.');
-    return false;
-  }
-  if (byteLength(text) > MAX_BYTES) {
-    showHomeError('That fragment is over 200 KB. Announce keeps analysis in the browser and refuses larger input. Nothing was loaded.');
+  const loaded = loadFragment(state, text, name);
+  if (!loaded.ok) {
+    showHomeError(loaded.reason === 'too-large'
+      ? 'That fragment is over 200 KB. Announce keeps analysis in the browser and refuses larger input. Nothing was loaded.'
+      : 'That fragment is empty. Paste a form fragment or load the sample.');
     return false;
   }
   elements.homeError.hidden = true;
-  state.original = text;
-  state.current = text;
-  state.changes = [];
-  state.sourceName = name;
-  state.baseline = analyze(text);
   elements.home.hidden = true;
   elements.workbench.hidden = false;
   elements.pasteForm.reset();
@@ -184,7 +175,8 @@ function renderFindings(analysis, fixable) {
   }
 
   const fixableById = new Set(fixable.map((finding) => finding.id));
-  elements.findings.replaceChildren(...findings.map((finding) => {
+  const visible = findings.slice(0, MAX_RENDERED_FINDINGS);
+  elements.findings.replaceChildren(...visible.map((finding) => {
     const item = node('article', {
       class: 'finding',
       dataset: { severity: finding.severity },
@@ -215,6 +207,13 @@ function renderFindings(analysis, fixable) {
     );
     return item;
   }));
+
+  if (findings.length > MAX_RENDERED_FINDINGS) {
+    elements.findings.append(node('p', {
+      class: 'muted',
+      text: `Showing the first ${MAX_RENDERED_FINDINGS} of ${findings.length} findings. Every finding is counted in the summary and included in the analysis; this is a display cap so a very large fragment stays responsive.`,
+    }));
+  }
 }
 
 function renderAnnouncements(analysis) {
@@ -321,31 +320,8 @@ function download(name, text, type) {
   }
 }
 
-function changelogText() {
-  const lines = [
-    'Announce repair changelog',
-    `Source: ${state.sourceName || 'pasted fragment'}`,
-    `Generated locally: ${new Date().toISOString()}`,
-    'No network request was made. Review every change before shipping.',
-    '',
-  ];
-  if (state.changes.length === 0) {
-    lines.push('No repairs applied.');
-  } else {
-    state.changes.forEach((change, index) => {
-      lines.push(`${index + 1}. ${change.summary}`);
-      lines.push(`   ${change.detail}`);
-      lines.push(`   Criterion: ${change.criterion}`);
-      lines.push(`   Line: ${change.line}`);
-      lines.push('');
-    });
-  }
-  lines.push('Scope: fragment-level checks only. This is not a compliance certificate.');
-  return lines.join('\n');
-}
-
 function applyFixes() {
-  const result = repair(state.current);
+  const result = applySafeFixes(state);
   if (!result.ok) {
     announce('The repair could not be verified, so nothing changed.');
     return;
@@ -354,17 +330,13 @@ function applyFixes() {
     announce('There are no safe automatic fixes left.');
     return;
   }
-  state.current = result.source;
-  state.changes.push(...result.changes);
   render();
   moveFocusAfterDisable(elements.apply);
   announce(`${result.applied} safe ${result.applied === 1 ? 'repair' : 'repairs'} applied. Undo is available.`);
 }
 
 function undo() {
-  if (state.changes.length === 0) return;
-  state.current = state.original;
-  state.changes = [];
+  if (!undoRepairs(state).ok) return;
   render();
   moveFocusAfterDisable(elements.undo);
   announce('All repairs undone. The original fragment is restored.');
@@ -452,7 +424,7 @@ elements.downloadSource.addEventListener('click', () => {
 });
 
 elements.downloadChangelog.addEventListener('click', () => {
-  if (download('announce-changelog.txt', changelogText(), 'text/plain;charset=utf-8')) {
+  if (download('announce-changelog.txt', changelogText(state), 'text/plain;charset=utf-8')) {
     announce('Changelog download started.');
   }
 });

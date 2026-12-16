@@ -67,6 +67,7 @@ export function repair(source) {
       criterion: 'WCAG 1.3.1; 3.3.2',
       line: lineOf(source, label.start),
       target: `<${control.tag}${control.attrs.id ? ` id="${control.attrs.id}"` : ''}>`,
+      targetId: id,
     });
   }
 
@@ -89,6 +90,25 @@ export function repair(source) {
       changes: [],
       applied: 0,
     };
+  }
+
+  // A parse is not proof of an association. Verify each target control now has
+  // a label-derived name and no remaining missing-name finding. If any repair
+  // failed that test, refuse the whole batch rather than announce a fix.
+  for (const change of changes) {
+    const target = check.controls.find((control) => control.node.attrs.id === change.targetId);
+    const stillMissing = target && check.findings.some(
+      (finding) => finding.code === 'missing-name' && finding.element.line === target.line,
+    );
+    if (!target || !target.name || target.source !== 'label' || stillMissing) {
+      return {
+        ok: false,
+        reason: 'repair-did-not-resolve',
+        source,
+        changes: [],
+        applied: 0,
+      };
+    }
   }
 
   return { ok: true, source: output, changes, applied: changes.length };

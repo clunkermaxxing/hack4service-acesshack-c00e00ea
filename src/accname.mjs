@@ -3,7 +3,7 @@
 // aria-label, associated <label>, button text, title and placeholder fallback.
 // It is not a replacement for testing with NVDA, JAWS or VoiceOver.
 
-import { findAll, textContent, walk } from './parser.mjs';
+import { findAll, isHidden, textContent, walk } from './parser.mjs';
 import { normalizeSpace } from './text.mjs';
 
 export function indexIds(doc) {
@@ -22,20 +22,65 @@ export function makeContext(doc) {
   walk(doc, (node, parent) => {
     parents.set(node, parent);
   });
-  return { doc, ids, parents };
+  const labelsByFor = new Map();
+  for (const label of findAll(doc, 'label')) {
+    const target = label.attrs.for;
+    if (!target) continue;
+    if (!labelsByFor.has(target)) labelsByFor.set(target, []);
+    labelsByFor.get(target).push(label);
+  }
+  return { doc, ids, parents, labelsByFor };
+}
+
+const LABELABLE_TAGS = ['input', 'select', 'textarea', 'button'];
+
+function isLabelable(node) {
+  if (!node || node.type !== 'element' || !LABELABLE_TAGS.includes(node.tag)) return false;
+  if (node.tag !== 'input') return true;
+  return (node.attrs.type || 'text').toLowerCase() !== 'hidden';
+}
+
+// A wrapping label names only its first labelable descendant. A label that has
+// a for attribute is not a wrapping label at all, even when a control happens
+// to sit inside it.
+function firstLabelableDescendant(label) {
+  return findAll(label, LABELABLE_TAGS).filter(isLabelable)[0] || null;
+}
+
+function hiddenInTree(node, context) {
+  let current = node;
+  while (current && current.type === 'element') {
+    if (isHidden(current)) return true;
+    current = context.parents.get(current);
+  }
+  return false;
 }
 
 export function labelsFor(control, context) {
+  if (!isLabelable(control)) return [];
+  if (hiddenInTree(control, context)) return [];
   const found = [];
   const id = control.attrs.id;
-  if (id) {
-    for (const label of findAll(context.doc, 'label')) {
-      if (label.attrs.for === id && !found.includes(label)) found.push(label);
+  // for="x" names only the first element with id="x", and only if that is the
+  // control itself. A later duplicate id must not inherit the name.
+  if (id && context.ids.get(id) === control) {
+    for (const label of context.labelsByFor.get(id) || []) {
+      if (!hiddenInTree(label, context) && !found.includes(label)) {
+        found.push(label);
+      }
     }
   }
   let parent = context.parents.get(control);
   while (parent && parent.type === 'element') {
-    if (parent.tag === 'label' && !found.includes(parent)) found.unshift(parent);
+    if (
+      parent.tag === 'label'
+      && !('for' in parent.attrs)
+      && !hiddenInTree(parent, context)
+      && firstLabelableDescendant(parent) === control
+      && !found.includes(parent)
+    ) {
+      found.unshift(parent);
+    }
     parent = context.parents.get(parent);
   }
   return found;
