@@ -443,8 +443,57 @@ code {
   overflow-wrap: anywhere;
 }
 
+/* The tab strip is always available. On wide screens all three panes remain
+   visible and these buttons act as panel shortcuts; below 56rem they become
+   the single-column switcher. Keeping them in the accessibility tree at every
+   width also means the control is never a dead element at desktop sizes. */
 .tabs {
-  display: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-block-end: 0.7rem;
+  padding: 0.3rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--paper-deep);
+}
+
+/* Labels size to their own text, so "Announcement" keeps its full width
+   instead of overflowing an equal third at 320px. If a text-spacing
+   override pushes the row wider, the third label wraps to its own row at
+   full width instead of clipping or widening the page. */
+.tab {
+  flex: 1 1 auto;
+  min-width: max-content;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.6rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 150ms ease, color 150ms ease, transform 120ms ease;
+}
+
+.tab:active {
+  transform: translateY(1px);
+}
+
+@media (hover: hover) {
+  .tab:hover {
+    background: color-mix(in oklab, var(--surface) 55%, transparent);
+    color: var(--ink);
+  }
+}
+
+.tab[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line);
 }
 
 .panes {
@@ -745,52 +794,6 @@ code {
     position: sticky;
     inset-block-start: 0;
     z-index: 5;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    margin-block-end: 0.7rem;
-    padding: 0.3rem;
-    border: 1px solid var(--line);
-    border-radius: 0.6rem;
-    background: var(--paper-deep);
-  }
-
-  /* Labels size to their own text, so "Announcement" keeps its full width
-     instead of overflowing an equal third at 320px. If a text-spacing
-     override pushes the row wider, the third label wraps to its own row at
-     full width instead of clipping or widening the page. */
-  .tab {
-    flex: 1 1 auto;
-    min-width: max-content;
-    min-height: 2.75rem;
-    padding: 0.4rem 0.6rem;
-    border: 0;
-    border-radius: 0.4rem;
-    background: transparent;
-    color: var(--muted);
-    font: inherit;
-    font-size: 0.85rem;
-    font-weight: 600;
-    cursor: pointer;
-    touch-action: manipulation;
-    transition: background-color 150ms ease, color 150ms ease, transform 120ms ease;
-  }
-
-  .tab:active {
-    transform: translateY(1px);
-  }
-
-  @media (hover: hover) {
-    .tab:hover {
-      background: color-mix(in oklab, var(--surface) 55%, transparent);
-      color: var(--ink);
-    }
-  }
-
-  .tab[aria-pressed="true"] {
-    background: var(--surface);
-    color: var(--ink);
-    box-shadow: 0 0 0 1px var(--line);
   }
 
   .panes {

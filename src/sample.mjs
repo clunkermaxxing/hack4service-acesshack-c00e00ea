@@ -1,5 +1,5 @@
 // A deliberately broken fixture. It is sample data, not live data: the UI says
-// so wherever it appears. The repairs below are the only ones the prototype
+// so wherever it appears. The repairs below are the only ones this build
 // performs, and only the first is currently safe.
 export const SAMPLE_NAME = 'Sample: service appointment form';
 

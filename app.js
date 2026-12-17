@@ -168,7 +168,7 @@ function renderFindings(analysis, fixable) {
     elements.findings.replaceChildren(
       node('p', {
         class: 'muted',
-        text: 'No findings from the checks this prototype implements. That is not a compliance result, and it does not cover JavaScript behavior, layout, contrast or full pages.',
+        text: 'No findings from the checks this build implements. That is not a compliance result, and it does not cover JavaScript behavior, layout, contrast or full pages.',
       }),
     );
     return;
@@ -352,6 +352,13 @@ function setView(view) {
 
 function activateTab(tab) {
   setView(tab.dataset.view);
+  // On wide screens all three panes stay visible, so the tab strip acts as a
+  // panel shortcut. Move the matching pane to the top of the viewport without
+  // animation; below 56rem the CSS already shows only the selected pane.
+  const pane = document.getElementById(tab.getAttribute('aria-controls'));
+  if (pane && window.matchMedia('(min-width: 56.01rem)').matches) {
+    pane.scrollIntoView({ block: 'start' });
+  }
   announce(`${tab.textContent.trim()} panel shown.`);
 }
 
