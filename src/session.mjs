@@ -68,7 +68,7 @@ export function changelogText(session, generatedAt = new Date()) {
     'Announce repair changelog',
     `Source: ${session.sourceName || 'pasted fragment'}`,
     `Generated locally: ${generatedAt.toISOString()}`,
-    'No network request was made. Review every change before shipping.',
+    'No external request was made. Review every change before shipping.',
     '',
   ];
   if (session.changes.length === 0) {

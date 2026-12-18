@@ -1,6 +1,6 @@
 # Announce
 
-Announce is a dependency-free workbench for reviewing an HTML form fragment. It estimates what a screen reader is likely to announce for each control, lists deterministic accessibility findings with line numbers, and applies only the label associations it can justify from the markup. The app runs entirely in the browser, makes no network requests, and keeps the fragment in the current tab. It was built for **Hack4Service: AcessHack**.
+Announce is a dependency-free workbench for reviewing an HTML form fragment. It estimates what a screen reader is likely to announce for each control, lists deterministic accessibility findings with line numbers, and applies only the label associations it can justify from the markup. The analysis runs entirely in the browser: no external requests, no analytics, and no fragment leaves the tab. It was built for **Hack4Service: AcessHack**.
 
 ## Run it
 
@@ -27,7 +27,7 @@ No API keys, tokens, accounts, or credentials are needed. The server serves `GET
 1. Choose **Try the broken sample**, paste a fragment, or upload an `.html`/`.txt` file up to 200 KB.
 2. Read the source with line numbers, ranked findings, and an estimated announcement for every visible control.
 3. Apply the safe repairs. The sample changes from 8 findings to 7; the email field goes from `Unlabelled edit, required.` to `Email address, edit, required.`
-4. Undo restores the exact original string. Copy the source or download the fragment and a changelog.
+4. Undo restores the exact original string. Copy the current fragment, or download the fragment and a separate changelog as files.
 
 The broken sample is clearly labelled sample data, not live data. It covers a placeholder-only name, an unassociated visible label, a duplicate id, ungrouped radios, an unlabelled consent checkbox, an unassociated error message, and a button without an explicit type. Only the email label can be connected automatically, which is the honest outcome.
 
@@ -58,7 +58,7 @@ node --test test/journey.test.mjs
 node --test test/server.test.mjs
 ```
 
-The suite uses only `node:test` and Node 24 built-ins. It covers parser recovery and line indexing, accessible-name precedence and duplicate-id limits, finding severity and deduplication, repair safety and post-repair verification, the sample journey, DOM-free session transitions, loopback HTTP behavior on an ephemeral port, and contract checks for no network calls, no persistence, and the required offline notice. The server tests bind `127.0.0.1` only; the production server binds `0.0.0.0`.
+The suite uses only `node:test` and Node 24 built-ins. It covers parser recovery and line indexing, accessible-name precedence and duplicate-id limits, finding severity and deduplication, repair safety and post-repair verification, the sample journey, DOM-free session transitions, loopback HTTP behavior on an ephemeral port, and contract checks for no client network calls, no persistence, and the required offline notice. The server tests bind `127.0.0.1` only; the production server binds `0.0.0.0`.
 
 Run the tests before deploying. They do not replace a browser matrix or a screen-reader check.
 
@@ -78,6 +78,16 @@ If a future build enables an adapter, it must live outside the analysis path, fa
 - Only the checks above run. Visual and behavioral accessibility still need manual review in a real browser with assistive technology.
 - There is no persistence, account, collaboration, or server-side analysis. A fragment lives only in the open tab.
 - No automated repair is attempted where the label text or the intended error association would have to be invented.
+
+## Submission status
+
+| Artifact | Status |
+| --- | --- |
+| Event | [Hack4Service: AcessHack](https://hack4service-neurohack.devpost.com/) |
+| Source | [github.com/clunkermaxxing/hack4service-acesshack-c00e00ea](https://github.com/clunkermaxxing/hack4service-acesshack-c00e00ea) |
+| Public app | Not stored in this repository. `npm start` serves the same build locally. |
+| Screenshots | None bundled. |
+| Video | Optional; none bundled. |
 
 ## Attribution
 
